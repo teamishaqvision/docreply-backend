@@ -12,10 +12,10 @@ const groq = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
 });
 
+// 1. Generate Reply Endpoint
 app.post("/api/generate-reply", async (req, res) => {
   try {
-    // Request se extractedText, tone ke sath userName aur designation bhi le lo
-    const { extractedText, tone, userName, designation, profile } = req.body;
+    const { extractedText, tone, userName, designation, profile, language } = req.body;
     
     if (!extractedText) {
       return res.status(400).json({ success: false, error: "Extracted text is required" });
@@ -23,8 +23,9 @@ app.post("/api/generate-reply", async (req, res) => {
 
     const senderName = userName && userName.trim() !== "" ? userName : (profile || "Authorized Signatory");
     const userTitle = designation && designation.trim() !== "" ? designation : "";
+    const targetLanguage = language && language.trim() !== "" ? language : "English";
 
-    const prompt = `You are an expert legal and professional assistant. Draft a formal and properly formatted professional reply/letter based on the following document text, using a "${tone || "Formal"}" tone. 
+    const prompt = `You are an expert legal and professional assistant. Draft a formal and properly formatted professional reply/letter based on the following document text, using a "${tone || "Formal"}" tone and written in "${targetLanguage}" language. 
 
 CRITICAL FORMATTING REQUIREMENTS:
 1. Include a proper professional letter structure with placeholders or details for Subject, Date, and Salutation.
@@ -52,6 +53,44 @@ Provide a clean, well-structured response ready to be copied, shared, or exporte
     res.json({ success: true, reply });
   } catch (error) {
     console.error("Groq API Error:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// 2. Refine / Tweak Reply Endpoint (For Chat with Draft feature)
+app.post("/api/refine-reply", async (req, res) => {
+  try {
+    const { currentReply, instruction, tone, language, userName, designation } = req.body;
+    
+    if (!currentReply || !instruction) {
+      return res.status(400).json({ success: false, error: "Current reply and instruction are required" });
+    }
+
+    const senderName = userName || "Authorized Signatory";
+    const userTitle = designation || "";
+    const targetLanguage = language || "English";
+
+    const prompt = `You are an expert legal and professional assistant. 
+Here is an existing professional letter/reply written in "${targetLanguage}":
+"""
+${currentReply}
+"""
+
+The user wants the following modification or tweak applied to this letter:
+" ${instruction} "
+
+Please rewrite/modify the letter incorporating this instruction while maintaining a "${tone || "Formal"}" tone, the proper professional structure, and the right-aligned signature block for Name: ${senderName} and Designation: ${userTitle}. Output only the revised letter.`;
+
+    const completion = await groq.chat.completions.create({
+      model: "llama-3.3-70b-versatile",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7,
+    });
+
+    const reply = completion.choices[0].message.content.trim();
+    res.json({ success: true, reply });
+  } catch (error) {
+    console.error("Groq Refine API Error:", error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
