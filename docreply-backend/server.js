@@ -14,18 +14,33 @@ const groq = new OpenAI({
 
 app.post("/api/generate-reply", async (req, res) => {
   try {
-    const { extractedText, tone } = req.body;
+    // Request se extractedText, tone ke sath userName aur designation bhi le lo
+    const { extractedText, tone, userName, designation, profile } = req.body;
+    
     if (!extractedText) {
       return res.status(400).json({ success: false, error: "Extracted text is required" });
     }
-    const prompt = `You are an expert professional assistant. Based on the following document text, draft a professional reply using a "${tone || "Formal"}" tone. 
+
+    const senderName = userName && userName.trim() !== "" ? userName : (profile || "Authorized Signatory");
+    const userTitle = designation && designation.trim() !== "" ? designation : "";
+
+    const prompt = `You are an expert legal and professional assistant. Draft a formal and properly formatted professional reply/letter based on the following document text, using a "${tone || "Formal"}" tone. 
+
+CRITICAL FORMATTING REQUIREMENTS:
+1. Include a proper professional letter structure with placeholders or details for Subject, Date, and Salutation.
+2. The tone must be strictly professional, polite, and legally sound.
+3. At the very end of the letter, you MUST format the sign-off cleanly on the right side with the following exact details:
+   - "Sincerely," or "Yours faithfully,"
+   - Signature space (leave a line break)
+   - Name: ${senderName}
+   - Designation: ${userTitle}
 
 Document Text:
 """
 ${extractedText}
 """
 
-Provide a clear, well-structured response that the user can directly use or copy.`;
+Provide a clean, well-structured response ready to be copied, shared, or exported.`;
 
     const completion = await groq.chat.completions.create({
       model: "llama-3.3-70b-versatile",
